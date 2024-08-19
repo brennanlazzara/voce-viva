@@ -80,9 +80,18 @@ const RegularCard = () => {
         throw new Error("Network response was not ok");
       }
       const data = await response.json();
-      setVerb(data.infinitive);
-      setVerbType(data.type);
-      setVerbDefinition(data.definition);
+
+      // Check if the fetched verb has regularPresenteIndicativo: true
+      if (data.regularPresenteIndicativo === true) {
+        setVerb(data.infinitive);
+        setVerbType(data.type);
+        setVerbDefinition(data.definition);
+      } else {
+        console.log(
+          "Fetched verb does not meet the criteria of regularPresenteIndicativo: true"
+        );
+        // Optionally, you could fetch another verb or handle this case
+      }
     } catch (error) {
       console.error("Error fetching random verb:", error);
     } finally {
