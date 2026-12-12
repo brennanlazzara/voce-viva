@@ -5,9 +5,18 @@ import Anthropic from "@anthropic-ai/sdk";
 import { authOptions } from "@/lib/auth";
 import { query } from "@/lib/postgresql";
 
-const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY,
-});
+// Created on first use, not at import time, so a missing or bad key cannot take the
+// whole route down before the sign-in and limit checks run.
+let anthropicClient: Anthropic | null = null;
+function getAnthropic(): Anthropic {
+  if (!process.env.ANTHROPIC_API_KEY) {
+    throw new Error("ANTHROPIC_API_KEY is not set");
+  }
+  if (!anthropicClient) {
+    anthropicClient = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  }
+  return anthropicClient;
+}
 
 // Cost guardrails for the tutor.
 const MODEL = "claude-haiku-5-5";
@@ -129,13 +138,28 @@ export async function POST(request: NextRequest) {
     }
 
     // 3. A small, cheap request.
-    const stream = anthropic.messages.stream({
+    let anthropic: Anthropic;
+    try {
+      anthropic = getAnthropic();
+    } catch (error) {
+      console.error("Tutor is not configured:", error);
+      return NextResponse.json(
+        { error: "unavailable", message: "The tutor is unavailable right now. Please try again later." },
+        { status: 503 }
+      );
+    }
+    // `output_config.effort` is newer than this SDK version’s types; the SDK sends the
+    // request body through as given, so it is passed with a cast.
+    const params = {
       model: MODEL,
       max_tokens: MAX_OUTPUT_TOKENS,
       output_config: { effort: "low" },
       system: SYSTEM_PROMPT,
       messages,
-    });
+    };
+    const stream = anthropic.messages.stream(
+      params as unknown as Anthropic.MessageStreamParams
+    );
 
     const encoder = new TextEncoder();
     const readableStream = new ReadableStream({
