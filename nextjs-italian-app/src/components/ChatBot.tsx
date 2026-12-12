@@ -49,6 +49,18 @@ export default function ChatBot() {
       });
 
       if (!response.ok) {
+        // Sign-in, daily limit and outage replies carry a message meant for the user
+        const data = await response.json().catch(() => null);
+        const notice =
+          response.status === 401
+            ? "Please sign in with Google (top right) to use the tutor."
+            : typeof data?.message === "string"
+            ? data.message
+            : null;
+        if (notice) {
+          setMessages((prev) => [...prev, { role: "assistant", content: notice }]);
+          return;
+        }
         throw new Error("Failed to get response");
       }
 
@@ -76,7 +88,19 @@ export default function ChatBot() {
               }
               try {
                 const parsed = JSON.parse(data);
-                if (parsed.text) {
+                if (parsed.error) {
+                  assistantMessage = assistantMessage
+                    ? `${assistantMessage}\n\n${parsed.error}`
+                    : parsed.error;
+                  setMessages((prev) => {
+                    const newMessages = [...prev];
+                    newMessages[newMessages.length - 1] = {
+                      role: "assistant",
+                      content: assistantMessage,
+                    };
+                    return newMessages;
+                  });
+                } else if (parsed.text) {
                   assistantMessage += parsed.text;
                   // Update the last message with accumulated text
                   setMessages((prev) => {
